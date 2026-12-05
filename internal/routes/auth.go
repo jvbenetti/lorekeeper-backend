@@ -10,9 +10,9 @@ import (
 	"golang.org/x/time/rate"
 )
 
-// AuthRoutes routes about auth with brute-force protection
-func AuthRoutes(public *echo.Group) {
-	loginLimiter := middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
+// AuthRoutes registers /auth endpoints with brute-force protection on public routes.
+func AuthRoutes(public *echo.Group, authenticated *echo.Group, h *handlers.AuthHandler) {
+	authLimiter := middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
 		Store: middleware.NewRateLimiterMemoryStoreWithConfig(
 			middleware.RateLimiterMemoryStoreConfig{
 				Rate:      rate.Every(12 * time.Second), // 5 req/min sustained
@@ -25,10 +25,13 @@ func AuthRoutes(public *echo.Group) {
 		},
 		DenyHandler: func(context echo.Context, identifier string, err error) error {
 			return context.JSON(http.StatusTooManyRequests, map[string]string{
-				"error": "Muitas tentativas de login. Aguarde um momento e tente novamente.",
+				"error": "Muitas tentativas de autenticação. Aguarde um momento e tente novamente.",
 			})
 		},
 	})
 
-	public.POST("/login", handlers.Login, loginLimiter)
+	public.POST("/auth/register", h.Register, authLimiter)
+	public.POST("/auth/login", h.Login, authLimiter)
+
+	authenticated.GET("/auth/me", h.Me)
 }

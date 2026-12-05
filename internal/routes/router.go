@@ -6,13 +6,13 @@ import (
 	"os"
 	"time"
 
-	echojwt "github.com/labstack/echo-jwt/v4"
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
 	"golang.org/x/time/rate"
 	"gorm.io/gorm"
 
 	"github.com/jvbenetti/lorekeeper-backend.git/internal/handlers"
+	appmiddleware "github.com/jvbenetti/lorekeeper-backend.git/internal/middleware"
 	"github.com/jvbenetti/lorekeeper-backend.git/internal/repository"
 )
 
@@ -27,16 +27,20 @@ func SetupRoutes(e *echo.Echo, db *gorm.DB) {
 	}
 
 	// 1. Init repos
+	userRepo := &repository.UserRepository{DB: db}
+	characterRepo := &repository.CharacterRepository{DB: db}
 	entityRepo := &repository.EntityRepository{DB: db}
 	locationRepo := &repository.LocationRepository{DB: db}
 	itemRepo := &repository.ItemRepository{DB: db}
 
 	// 2. Init Handlers
+	authHandler := &handlers.AuthHandler{Repo: userRepo}
+	characterHandler := &handlers.CharacterHandler{Repo: characterRepo}
 	entityHandler := &handlers.EntityHandler{Repo: entityRepo}
 	locationHandler := &handlers.LocationHandler{Repo: locationRepo}
 	itemHandler := &handlers.ItemHandler{Repo: itemRepo}
 
-	// 3. Creating base group (public) with general rate limiting and protected group (admin)
+	// 3. Base group (public) with general rate limiting
 	api := e.Group("/api/v1")
 	api.Use(middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
 		Store: middleware.NewRateLimiterMemoryStoreWithConfig(
@@ -56,19 +60,16 @@ func SetupRoutes(e *echo.Echo, db *gorm.DB) {
 		},
 	}))
 
-	admin := api.Group("")
-	admin.Use(echojwt.WithConfig(echojwt.Config{
-		SigningKey:    []byte(jwtSecret),
-		SigningMethod: "HS256",
-		ErrorHandler: func(c echo.Context, err error) error {
-			return c.JSON(http.StatusUnauthorized, map[string]string{
-				"error": "Token inválido, ausente ou expirado",
-			})
-		},
-	}))
+	// 4. Authenticated group (PLAYER or ADMIN) and Admin-only group (ADMIN)
+	authenticated := api.Group("")
+	authenticated.Use(appmiddleware.AuthMiddleware(jwtSecret))
 
-	// 4. Register routes
-	AuthRoutes(api)
+	admin := authenticated.Group("")
+	admin.Use(appmiddleware.AdminOnlyMiddleware())
+
+	// 5. Register routes
+	AuthRoutes(api, authenticated, authHandler)
+	CharacterRoutes(authenticated, characterHandler)
 
 	EntityRoutes(api, admin, entityHandler)
 	LocationRoutes(api, admin, locationHandler)
