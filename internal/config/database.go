@@ -44,6 +44,8 @@ func ConnectDatabase() *gorm.DB {
 
 	// Create db tables
 	err = db.AutoMigrate(
+		&models.User{},
+		&models.Character{},
 		&models.Location{},
 		&models.Entity{},
 		&models.Item{},
