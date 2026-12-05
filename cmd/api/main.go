@@ -27,8 +27,9 @@ func main() {
 		AllowHeaders: []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAccept, echo.HeaderAuthorization},
 	}))
 
-	// 1. Init DB
+	// 1. Init DB and seed admin account if configured
 	db := config.ConnectDatabase()
+	config.SeedAdminUser(db)
 
 	// 2. Call the setup routes
 	routes.SetupRoutes(e, db)
