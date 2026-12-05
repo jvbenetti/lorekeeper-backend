@@ -1,12 +1,41 @@
-@baseUrl = https://lorekeeper-backend-production.up.railway.app/api/v1
+@baseUrl = http://localhost:8080/api/v1
 
-### 1. Login como Admin (Sucesso - 200 OK)
-POST {{baseUrl}}/login
+### 1. Registrar Jogador (Sucesso - 201 Created)
+POST {{baseUrl}}/auth/register
 Content-Type: application/json
 
 {
-  "username": "----",
-  "password": "----"
+  "name": "Elara Moonwhisper",
+  "email": "elara@lorekeeper.dev",
+  "password": "password123"
+}
+
+> {%
+    client.global.set("playerToken", response.body.token);
+%}
+###
+
+### 2. Login como Jogador (Sucesso - 200 OK)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "elara@lorekeeper.dev",
+  "password": "password123"
+}
+
+> {%
+    client.global.set("playerToken", response.body.token);
+%}
+###
+
+### 3. Login como Admin (conta criada via ADMIN_EMAIL / ADMIN_PASSWORD)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@lorekeeper.dev",
+  "password": "adminpassword"
 }
 
 > {%
@@ -14,36 +43,37 @@ Content-Type: application/json
 %}
 ###
 
-### 2. Login com credenciais inválidas (Deve falhar - 401 Unauthorized)
-POST {{baseUrl}}/login
+### 4. Dados do usuário autenticado (Sucesso - 200 OK)
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{playerToken}}
+
+###
+
+### 5. Login com credenciais inválidas (401 Unauthorized)
+POST {{baseUrl}}/auth/login
 Content-Type: application/json
 
 {
-  "username": "admin",
+  "email": "elara@lorekeeper.dev",
   "password": "senha_errada"
 }
 
 ###
 
-### 3. Rota Pública (Sem Token) - Buscar Entidades (Deve funcionar - 200 OK)
-GET {{baseUrl}}/entities
-Accept: application/json
-
-###
-
-### 4. Rota Protegida SEM Token - Tentar criar Entidade (Deve bloquear - 401 Unauthorized)
+### 6. Rota Admin com token de PLAYER (Deve bloquear - 403 Forbidden)
 POST {{baseUrl}}/entities
 Content-Type: application/json
+Authorization: Bearer {{playerToken}}
 
 {
-  "name": "Invasor Sem Token",
+  "name": "Invasor Player",
   "type": "MONSTER",
-  "lore": "Não deveria ser salvo no banco."
+  "lore": "Players não podem editar o compêndio."
 }
 
 ###
 
-### 5. Rota Protegida COM Token Admin - Criar Entidade (Deve funcionar - 201 Created)
+### 7. Rota Admin com token de ADMIN (Deve funcionar - 201 Created)
 POST {{baseUrl}}/entities
 Content-Type: application/json
 Authorization: Bearer {{token}}
@@ -59,27 +89,3 @@ Authorization: Bearer {{token}}
     "speed": "9 m."
   }
 }
-
-###
-
-### 6. Rota Protegida COM Token Admin - Editar Entidade (Deve funcionar - 200 OK)
-PUT {{baseUrl}}/entities/1
-Content-Type: application/json
-Authorization: Bearer {{token}}
-
-{
-  "name": "Goblin Saqueador (Editado pelo Admin)",
-  "type": "MONSTER",
-  "lore": "Lore atualizado com permissão de administrador."
-}
-
-###
-
-### 7. Rota Protegida SEM Token - Tentar deletar Entidade (Deve bloquear - 401 Unauthorized)
-DELETE {{baseUrl}}/entities/1
-
-###
-
-### 8. Rota Protegida COM Token Admin - Deletar Entidade (Deve funcionar - 200 OK)
-DELETE {{baseUrl}}/entities/1
-Authorization: Bearer {{token}}

@@ -1,0 +1,159 @@
+@baseUrl = http://localhost:8080/api/v1
+
+### 1. Criar Ficha de Personagem D&D 5e (Autenticado - 201 Created)
+POST {{baseUrl}}/characters
+Content-Type: application/json
+Authorization: Bearer {{playerToken}}
+
+{
+  "name": "Lyra Valen",
+  "class": "Wizard",
+  "subclass": "School of Evocation",
+  "race": "Elf",
+  "level": 5,
+  "avatar_url": "https://cdn.example.com/lyra.png",
+  "is_public": false,
+  "sheet_data": {
+    "subrace": "High Elf",
+    "background": "Sage",
+    "alignment": "Chaotic Good",
+    "xp": 6500,
+    "inspiration": true,
+    "attributes": { "STR": 8, "DEX": 14, "CON": 14, "INT": 18, "WIS": 12, "CHA": 10 },
+    "saving_throws": {
+      "STR": { "proficient": false },
+      "DEX": { "proficient": false },
+      "CON": { "proficient": false },
+      "INT": { "proficient": true },
+      "WIS": { "proficient": true },
+      "CHA": { "proficient": false }
+    },
+    "skills": {
+      "arcana": { "proficient": true, "expertise": true },
+      "investigation": { "proficient": true, "expertise": false },
+      "perception": { "proficient": true, "expertise": false }
+    },
+    "armor_class": 15,
+    "initiative_bonus": 2,
+    "speed": "30 ft.",
+    "proficiency_bonus": 3,
+    "max_hp": 32,
+    "current_hp": 32,
+    "temp_hp": 0,
+    "hit_dice_total": 5,
+    "hit_dice_used": 0,
+    "hit_die_type": "d6",
+    "death_saves": { "successes": 0, "failures": 0 },
+    "passive_perception": 14,
+    "passive_investigation": 17,
+    "passive_insight": 11,
+    "conditions": [],
+    "attacks": [
+      {
+        "name": "Fire Bolt",
+        "attack_bonus": "+7",
+        "damage": "2d10",
+        "damage_type": "Fire",
+        "properties": "120 ft.",
+        "notes": "Cantrip"
+      }
+    ],
+    "spellcasting": {
+      "spellcasting_ability": "INT",
+      "spell_save_dc": 15,
+      "spell_attack_bonus": 7,
+      "spell_slots": {
+        "1": { "total": 4, "used": 0 },
+        "2": { "total": 3, "used": 0 },
+        "3": { "total": 2, "used": 0 }
+      },
+      "cantrips": ["Fire Bolt", "Mage Hand", "Prestidigitation"],
+      "spells": [
+        {
+          "name": "Fireball",
+          "level": 3,
+          "school": "Evocation",
+          "casting_time": "1 action",
+          "range": "150 feet",
+          "components": "V, S, M",
+          "duration": "Instantaneous",
+          "prepared": true,
+          "description": "A bright streak flashes from your pointing finger..."
+        }
+      ]
+    },
+    "currency": { "cp": 10, "sp": 25, "ep": 0, "gp": 140, "pp": 2 },
+    "inventory": [
+      {
+        "name": "Spellbook",
+        "quantity": 1,
+        "weight": "3 lb.",
+        "equipped": true,
+        "attuned": false,
+        "description": "Leather-bound tome with silver runes."
+      }
+    ],
+    "racial_traits": [
+      { "name": "Darkvision", "source": "Elf", "description": "60 ft." }
+    ],
+    "class_features": [
+      { "name": "Arcane Recovery", "source": "Wizard 1", "uses_max": 1, "uses_current": 1 }
+    ],
+    "feats": [],
+    "armor_proficiencies": [],
+    "weapon_proficiencies": ["Daggers", "Darts", "Slings", "Quarterstaffs", "Light Crossbows"],
+    "tool_proficiencies": [],
+    "languages": ["Common", "Elvish", "Draconic"],
+    "personality_traits": "Always taking notes on arcane phenomena.",
+    "ideals": "Knowledge is the path to power and self-improvement.",
+    "bonds": "My spellbook is my most prized possession.",
+    "flaws": "Easily distracted by promises of ancient lore.",
+    "appearance": {
+      "age": "124",
+      "height": "5'7\"",
+      "weight": "120 lb.",
+      "eyes": "Violet",
+      "skin": "Pale",
+      "hair": "Silver"
+    },
+    "backstory": "Ex-apprentice of the Obsidian Spire.",
+    "allies_and_organizations": "The Arcane Brotherhood",
+    "notes": "Search for the lost grimoire in the sunken library."
+  }
+}
+
+###
+
+### 2. Listar meus personagens (200 OK)
+GET {{baseUrl}}/characters
+Authorization: Bearer {{playerToken}}
+
+###
+
+### 3. Listar TODOS os personagens como ADMIN (200 OK)
+GET {{baseUrl}}/characters?all=true
+Authorization: Bearer {{token}}
+
+###
+
+### 4. Buscar ficha completa por ID (200 OK ou 403 Forbidden)
+GET {{baseUrl}}/characters/1
+Authorization: Bearer {{playerToken}}
+
+###
+
+### 5. Atualizar ficha de personagem (200 OK ou 403 Forbidden)
+PUT {{baseUrl}}/characters/1
+Content-Type: application/json
+Authorization: Bearer {{playerToken}}
+
+{
+  "level": 6,
+  "is_public": true
+}
+
+###
+
+### 6. Deletar personagem (200 OK ou 403 Forbidden)
+DELETE {{baseUrl}}/characters/1
+Authorization: Bearer {{playerToken}}
