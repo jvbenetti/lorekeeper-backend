@@ -1,6 +1,28 @@
 @baseUrl = http://localhost:8080/api/v1
+# @baseUrl = https://lorekeeper-backend-production.up.railway.app/api/v1
 
-### 1. Criar Ficha de Personagem D&D 5e (Autenticado - 201 Created)
+### Pré-requisito: faça login ou registro em test/user.http (ou test/auth.http)
+### para preencher {{playerToken}}, {{player2Token}} e {{adminToken}}.
+
+### 1. Criar Ficha Mínima de Personagem (Autenticado - 201 Created)
+POST {{baseUrl}}/characters
+Content-Type: application/json
+Authorization: Bearer {{playerToken}}
+
+{
+  "name": "Kaelen, o Andarilho",
+  "class": "Ranger",
+  "race": "Human",
+  "level": 1,
+  "is_public": false
+}
+
+> {%
+    client.global.set("characterId", response.body.id);
+%}
+###
+
+### 2. Criar Ficha Completa D&D 5e (Autenticado - 201 Created)
 POST {{baseUrl}}/characters
 Content-Type: application/json
 Authorization: Bearer {{playerToken}}
@@ -29,9 +51,24 @@ Authorization: Bearer {{playerToken}}
       "CHA": { "proficient": false }
     },
     "skills": {
+      "acrobatics": { "proficient": false, "expertise": false },
+      "animal_handling": { "proficient": false, "expertise": false },
       "arcana": { "proficient": true, "expertise": true },
+      "athletics": { "proficient": false, "expertise": false },
+      "deception": { "proficient": false, "expertise": false },
+      "history": { "proficient": true, "expertise": false },
+      "insight": { "proficient": false, "expertise": false },
+      "intimidation": { "proficient": false, "expertise": false },
       "investigation": { "proficient": true, "expertise": false },
-      "perception": { "proficient": true, "expertise": false }
+      "medicine": { "proficient": false, "expertise": false },
+      "nature": { "proficient": false, "expertise": false },
+      "perception": { "proficient": true, "expertise": false },
+      "performance": { "proficient": false, "expertise": false },
+      "persuasion": { "proficient": false, "expertise": false },
+      "religion": { "proficient": false, "expertise": false },
+      "sleight_of_hand": { "proficient": false, "expertise": false },
+      "stealth": { "proficient": false, "expertise": false },
+      "survival": { "proficient": false, "expertise": false }
     },
     "armor_class": 15,
     "initiative_bonus": 2,
@@ -122,38 +159,106 @@ Authorization: Bearer {{playerToken}}
   }
 }
 
+> {%
+    client.global.set("characterId", response.body.id);
+%}
 ###
 
-### 2. Listar meus personagens (200 OK)
+### 3. Erro: Criar Ficha com Campo Desconhecido em sheet_data (400 Bad Request)
+POST {{baseUrl}}/characters
+Content-Type: application/json
+Authorization: Bearer {{playerToken}}
+
+{
+  "name": "Ficha Inválida",
+  "sheet_data": {
+    "campo_inexistente": true
+  }
+}
+
+###
+
+### 4. Erro: Criar Ficha Sem Token (401 Unauthorized)
+POST {{baseUrl}}/characters
+Content-Type: application/json
+
+{
+  "name": "Sem Autenticação"
+}
+
+###
+
+### 5. Listar Meus Personagens (Jogador 1 - 200 OK)
 GET {{baseUrl}}/characters
 Authorization: Bearer {{playerToken}}
 
 ###
 
-### 3. Listar TODOS os personagens como ADMIN (200 OK)
+### 6. Listar TODOS os Personagens como ADMIN (200 OK)
 GET {{baseUrl}}/characters?all=true
-Authorization: Bearer {{token}}
+Authorization: Bearer {{adminToken}}
 
 ###
 
-### 4. Buscar ficha completa por ID (200 OK ou 403 Forbidden)
-GET {{baseUrl}}/characters/1
+### 7. Buscar Ficha Completa como Dono (200 OK)
+GET {{baseUrl}}/characters/{{characterId}}
 Authorization: Bearer {{playerToken}}
 
 ###
 
-### 5. Atualizar ficha de personagem (200 OK ou 403 Forbidden)
-PUT {{baseUrl}}/characters/1
+### 8. Anti-IDOR: Outro Jogador Tentando Ver Ficha Privada (403 Forbidden)
+GET {{baseUrl}}/characters/{{characterId}}
+Authorization: Bearer {{player2Token}}
+
+###
+
+### 9. Admin Visualizando Ficha Privada de Jogador (200 OK)
+GET {{baseUrl}}/characters/{{characterId}}
+Authorization: Bearer {{adminToken}}
+
+###
+
+### 10. Atualizar Ficha como Dono (Subir de Nível e Tornar Pública - 200 OK)
+PUT {{baseUrl}}/characters/{{characterId}}
 Content-Type: application/json
 Authorization: Bearer {{playerToken}}
 
 {
   "level": 6,
-  "is_public": true
+  "is_public": true,
+  "sheet_data": {
+    "armor_class": 16,
+    "max_hp": 38,
+    "current_hp": 38,
+    "notes": "Subiu para o nível 6 após derrotar o Senhor da Podridão."
+  }
 }
 
 ###
 
-### 6. Deletar personagem (200 OK ou 403 Forbidden)
-DELETE {{baseUrl}}/characters/1
+### 11. Outro Jogador Visualizando Ficha Pública (Agora Deve Funcionar - 200 OK)
+GET {{baseUrl}}/characters/{{characterId}}
+Authorization: Bearer {{player2Token}}
+
+###
+
+### 12. Anti-IDOR: Outro Jogador Tentando Editar Ficha Pública (403 Forbidden)
+PUT {{baseUrl}}/characters/{{characterId}}
+Content-Type: application/json
+Authorization: Bearer {{player2Token}}
+
+{
+  "level": 20
+}
+
+###
+
+### 13. Anti-IDOR: Outro Jogador Tentando Deletar Ficha de Outro Usuário (403 Forbidden)
+DELETE {{baseUrl}}/characters/{{characterId}}
+Authorization: Bearer {{player2Token}}
+
+###
+
+### 14. Deletar Ficha como Dono (200 OK)
+DELETE {{baseUrl}}/characters/{{characterId}}
 Authorization: Bearer {{playerToken}}

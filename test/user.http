@@ -1,0 +1,148 @@
+@baseUrl = http://localhost:8080/api/v1
+# @baseUrl = https://lorekeeper-backend-production.up.railway.app/api/v1
+
+### 1. Criar Usuário (Jogador 1 - Sucesso 201 Created)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "name": "Elara Moonwhisper",
+  "email": "elara@lorekeeper.dev",
+  "password": "password123"
+}
+
+> {%
+    client.global.set("playerToken", response.body.token);
+%}
+###
+
+### 2. Criar Usuário (Jogador 2 - para testes Anti-IDOR em character.http - 201 Created)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "name": "Thorin Escudo de Ferro",
+  "email": "thorin@lorekeeper.dev",
+  "password": "password123"
+}
+
+> {%
+    client.global.set("player2Token", response.body.token);
+%}
+###
+
+### 3. Erro: Criar Usuário com E-mail Duplicado (409 Conflict)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "name": "Elara Clone",
+  "email": "elara@lorekeeper.dev",
+  "password": "password123"
+}
+
+###
+
+### 4. Erro: Criar Usuário com Senha Curta (< 6 caracteres - 400 Bad Request)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "name": "Novato",
+  "email": "novato@lorekeeper.dev",
+  "password": "123"
+}
+
+###
+
+### 5. Erro: Criar Usuário com E-mail Inválido (400 Bad Request)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "name": "Sem Email",
+  "email": "email-invalido",
+  "password": "password123"
+}
+
+###
+
+### 6. Login do Jogador 1 (Sucesso - 200 OK)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "elara@lorekeeper.dev",
+  "password": "password123"
+}
+
+> {%
+    client.global.set("playerToken", response.body.token);
+%}
+###
+
+### 7. Login do Jogador 2 (Sucesso - 200 OK)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "thorin@lorekeeper.dev",
+  "password": "password123"
+}
+
+> {%
+    client.global.set("player2Token", response.body.token);
+%}
+###
+
+### 8. Login do Admin / Mestre (conta criada via ADMIN_EMAIL e ADMIN_PASSWORD - 200 OK)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@lorekeeper.dev",
+  "password": "adminpassword"
+}
+
+> {%
+    client.global.set("adminToken", response.body.token);
+    client.global.set("token", response.body.token);
+%}
+###
+
+### 9. Erro: Login com Senha Incorreta (401 Unauthorized)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "elara@lorekeeper.dev",
+  "password": "senha_errada"
+}
+
+###
+
+### 10. Erro: Login com E-mail Inexistente (401 Unauthorized)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "naoexiste@lorekeeper.dev",
+  "password": "password123"
+}
+
+###
+
+### 11. Consultar Perfil do Jogador Autenticado (GET /auth/me - 200 OK)
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{playerToken}}
+
+###
+
+### 12. Consultar Perfil do Admin Autenticado (GET /auth/me - 200 OK)
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{adminToken}}
+
+###
+
+### 13. Erro: Consultar /auth/me Sem Token (401 Unauthorized)
+GET {{baseUrl}}/auth/me
