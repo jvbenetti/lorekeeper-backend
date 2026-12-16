@@ -7,23 +7,27 @@
 ## Base Configuration
 - **Local Base URL:** `http://localhost:8080/api/v1`
 - **Health Check URL:** `GET http://localhost:8080/health` (Público) -> `{ "status": "online", "world": "lorekeeper api" }`
-- **Auth Header (Rotas Admin 🔒):** `Authorization: Bearer <token>`
-- **Formato Padrão de Erro (`400`, `401`, `404`, `429`, `500`):** `{ "error": "string" }`
+- **Auth Header (Rotas Autenticadas 🔐 e Admin 🔒):** `Authorization: Bearer <token>`
+- **Formato Padrão de Erro (`400`, `401`, `403`, `404`, `409`, `429`, `500`):** `{ "error": "string" }`
 - **Formato Padrão de Mensagem (`200` em ações/deletes):** `{ "message": "string" }`
 - **Proteções & Limites Globais:**
     - **Body Limit:** `1MB` máximo por requisição.
     - **Rate Limiting Geral (`/api/v1/*`):** `10 req/s` (burst de `30`) por IP -> retorna `429 Too Many Requests`.
-    - **Rate Limiting Login (`POST /api/v1/login`):** `5 req/min` (burst de `5`) por IP -> retorna `429 Too Many Requests`.
+    - **Rate Limiting Auth (`POST /api/v1/auth/register`, `POST /api/v1/auth/login`):** `5 req/min` (burst de `5`) por IP -> retorna `429 Too Many Requests`.
+    - **Autorização por Papel (RBAC):**
+        - Rotas **Autenticadas 🔐** exigem JWT Bearer válido (`AuthMiddleware`). Token inválido/ausente/expirado retorna `401 Unauthorized`.
+        - Rotas **Admin 🔒** exigem `role === "ADMIN"` (`AdminOnlyMiddleware`). Contas `PLAYER` recebem `403 Forbidden` (`{ "error": "Acesso restrito a administradores" }`).
     - **Validações de Campos:**
         - `name`: Obrigatório na criação, não pode ser vazio, máximo `255` caracteres.
-        - `image_url`: Opcional, mas quando enviado deve ser uma URL `http`/`https` válida de no máximo `500` caracteres.
+        - `image_url` / `avatar_url`: Opcional, mas quando enviado deve ser uma URL `http`/`https` válida de no máximo `500` caracteres.
         - `lore`: Opcional, máximo `50.000` caracteres.
-        - `stats` e `properties`: Validados de forma estrita (campos desconhecidos fora do schema retornam `400 Bad Request`).
+        - `stats`, `properties` e `sheet_data`: Validados de forma estrita (campos desconhecidos fora do schema retornam `400 Bad Request`).
         - `search` / `rarity` (Query Params): Máximo `100` caracteres.
 
 ---
 
 ## 1. Enums Permitidos
+- **UserRole:** `PLAYER` | `ADMIN`
 - **LocationType:** `CITY` | `DUNGEON` | `HOUSE` | `CASTLE` | `HISTORIC`
 - **EntityType:** `MONSTER` | `NPC` | `GOD` | `DEMIGOD`
 - **ItemType:** `WEAPON` | `ARMOR` | `ARTIFACT` | `POTION`
@@ -33,12 +37,43 @@
 ## 2. Endpoints
 
 ### Auth
-- **POST `/login`** (Público - Rate Limited)
-    - Request: `{ "username": "string", "password": "string" }`
-    - Response `200 OK`: `{ "token": "string" }` (válido por 12h, assinado com `HS256`)
-    - Response `400 Bad Request`: `{ "error": "Usuário e senha são obrigatórios" }`
-    - Response `401 Unauthorized`: `{ "error": "Credenciais incorretas" }`
-    - Response `429 Too Many Requests`: `{ "error": "Muitas tentativas de login. Aguarde um momento e tente novamente." }`
+- **POST `/auth/register`** (Público - Rate Limited `5 req/min`)
+    - Request: `{ "name": "string", "email": "string", "password": "string" }` (`email` único, `password` mínimo 6 caracteres e máximo 72 bytes)
+    - Cria conta com `role: "PLAYER"` e retorna JWT stateless (`HS256`, expiração padrão `7d` / `168h`, configurável via `JWT_ACCESS_TTL`).
+    - Response `201 Created`: `AuthResponse`
+    - Response `400 Bad Request`: `{ "error": "string" }`
+    - Response `409 Conflict`: `{ "error": "Este e-mail já está em uso" }`
+    - Response `429 Too Many Requests`: `{ "error": "Muitas tentativas de autenticação. Aguarde um momento e tente novamente." }`
+- **POST `/auth/login`** (Público - Rate Limited `5 req/min`)
+    - Request: `{ "email": "string", "password": "string" }`
+    - Valida e-mail e senha (bcrypt) e retorna JWT stateless (`HS256`, expiração padrão `7d` / `168h`).
+    - Response `200 OK`: `AuthResponse`
+    - Response `400 Bad Request`: `{ "error": "E-mail e senha são obrigatórios" }`
+    - Response `401 Unauthorized`: `{ "error": "E-mail ou senha inválidos" }`
+    - Response `429 Too Many Requests`: `{ "error": "Muitas tentativas de autenticação. Aguarde um momento e tente novamente." }`
+- **GET `/auth/me`** (Autenticado 🔐)
+    - Extrai `user_id` do JWT Bearer e retorna os dados da conta autenticada.
+    - Response `200 OK`: `UserResponse`
+    - Response `401 Unauthorized`: `{ "error": "Token inválido, ausente ou expirado" }`
+
+### Characters (Fichas de Personagem D&D 5e)
+- **POST `/characters`** (Autenticado 🔐)
+    - Request: `{ "name": "string", "class"?: "string", "subclass"?: "string", "race"?: "string", "level"?: number, "avatar_url"?: "string", "is_public"?: boolean, "sheet_data"?: CharacterSheetData | null }`
+    - `user_id` é sempre obtido do contexto JWT (nunca do body). `level` padrão é `1` (permitido `1` a `20`). `class`, `subclass` e `race` têm máximo de `100` caracteres.
+    - Response `201 Created`: `CharacterResponse`
+- **GET `/characters`** (Autenticado 🔐)
+    - Query Params Opcionais: `?all=true` (apenas para `role === "ADMIN"` — retorna todos os personagens cadastrados; para `PLAYER`, retorna sempre apenas os próprios personagens)
+    - Response `200 OK`: `CharacterSummaryResponse[]` (retorna `[]` quando vazio)
+- **GET `/characters/:id`** (Autenticado 🔐)
+    - Permite acesso apenas ao dono (`character.user_id === authUserID`), se `is_public === true` ou se `role === "ADMIN"`. Caso contrário, retorna `403 Forbidden`.
+    - Response `200 OK`: `CharacterResponse` (`403 Forbidden` ou `404 Not Found`)
+- **PUT `/characters/:id`** (Autenticado 🔐)
+    - Request (Atualização Parcial ou Completa): `{ "name"?: "string", "class"?: "string", "subclass"?: "string", "race"?: "string", "level"?: number, "avatar_url"?: "string", "is_public"?: boolean, "sheet_data"?: CharacterSheetData | null }`
+    - Permite edição apenas ao dono (`character.user_id === authUserID`) ou `role === "ADMIN"`. Caso contrário, retorna `403 Forbidden`.
+    - Response `200 OK`: `CharacterResponse` (`403 Forbidden` ou `404 Not Found`)
+- **DELETE `/characters/:id`** (Autenticado 🔐)
+    - Permite exclusão apenas ao dono (`character.user_id === authUserID`) ou `role === "ADMIN"`. Caso contrário, retorna `403 Forbidden`.
+    - Response `200 OK`: `{ "message": "Personagem removido com sucesso" }` (`403 Forbidden` ou `404 Not Found`)
 
 ### Entities (Monstros, NPCs, Deuses, Semideuses)
 - **GET `/entities`** (Público)
@@ -108,9 +143,240 @@
 ## 3. Data Transfer Objects (TypeScript Schemas)
 
 ```typescript
+export type UserRole = 'PLAYER' | 'ADMIN';
 export type LocationType = 'CITY' | 'DUNGEON' | 'HOUSE' | 'CASTLE' | 'HISTORIC';
 export type EntityType = 'MONSTER' | 'NPC' | 'GOD' | 'DEMIGOD';
 export type ItemType = 'WEAPON' | 'ARMOR' | 'ARTIFACT' | 'POTION';
+
+export interface UserResponse {
+  id: number;
+  name: string;
+  email: string;
+  role: UserRole;
+}
+
+export interface AuthResponse {
+  token: string;
+  token_type: 'Bearer';
+  expires_in: number;
+  user: UserResponse;
+}
+
+export interface AbilityScores {
+  STR: number;
+  DEX: number;
+  CON: number;
+  INT: number;
+  WIS: number;
+  CHA: number;
+}
+
+export interface SavingThrow {
+  proficient: boolean;
+}
+
+export interface SavingThrows {
+  STR: SavingThrow;
+  DEX: SavingThrow;
+  CON: SavingThrow;
+  INT: SavingThrow;
+  WIS: SavingThrow;
+  CHA: SavingThrow;
+}
+
+export interface SkillEntry {
+  proficient: boolean;
+  expertise: boolean;
+}
+
+export interface CharacterSkills {
+  acrobatics: SkillEntry;
+  animal_handling: SkillEntry;
+  arcana: SkillEntry;
+  athletics: SkillEntry;
+  deception: SkillEntry;
+  history: SkillEntry;
+  insight: SkillEntry;
+  intimidation: SkillEntry;
+  investigation: SkillEntry;
+  medicine: SkillEntry;
+  nature: SkillEntry;
+  perception: SkillEntry;
+  performance: SkillEntry;
+  persuasion: SkillEntry;
+  religion: SkillEntry;
+  sleight_of_hand: SkillEntry;
+  stealth: SkillEntry;
+  survival: SkillEntry;
+}
+
+export interface DeathSaves {
+  successes: number;
+  failures: number;
+}
+
+export interface CharacterAttack {
+  name: string;
+  attack_bonus?: string;
+  damage?: string;
+  damage_type?: string;
+  properties?: string;
+  notes?: string;
+}
+
+export interface SpellSlotLevel {
+  total: number;
+  used: number;
+}
+
+export interface SpellSlots {
+  '1': SpellSlotLevel;
+  '2': SpellSlotLevel;
+  '3': SpellSlotLevel;
+  '4': SpellSlotLevel;
+  '5': SpellSlotLevel;
+  '6': SpellSlotLevel;
+  '7': SpellSlotLevel;
+  '8': SpellSlotLevel;
+  '9': SpellSlotLevel;
+}
+
+export interface SpellEntry {
+  name: string;
+  level: number;
+  school?: string;
+  casting_time?: string;
+  range?: string;
+  components?: string;
+  duration?: string;
+  prepared: boolean;
+  description?: string;
+}
+
+export interface Spellcasting {
+  spellcasting_ability?: string;
+  spell_save_dc: number;
+  spell_attack_bonus: number;
+  spell_slots: SpellSlots;
+  cantrips?: string[];
+  spells?: SpellEntry[];
+}
+
+export interface Currency {
+  cp: number;
+  sp: number;
+  ep: number;
+  gp: number;
+  pp: number;
+}
+
+export interface InventoryItem {
+  name: string;
+  quantity: number;
+  weight?: string;
+  equipped: boolean;
+  attuned: boolean;
+  description?: string;
+}
+
+export interface FeatureEntry {
+  name: string;
+  source?: string;
+  description?: string;
+  uses_max?: number;
+  uses_current?: number;
+}
+
+export interface CharacterAppearance {
+  age?: string;
+  height?: string;
+  weight?: string;
+  eyes?: string;
+  skin?: string;
+  hair?: string;
+}
+
+export interface CharacterSheetData {
+  // 1. Identidade
+  subrace?: string;
+  background?: string;
+  alignment?: string;
+  xp?: number;
+  inspiration?: boolean;
+
+  // 2. Atributos Base
+  attributes?: AbilityScores;
+
+  // 3. Testes de Resistência
+  saving_throws?: SavingThrows;
+
+  // 4. Todas as 18 Perícias
+  skills?: CharacterSkills;
+
+  // 5. Combate e Vitalidade
+  armor_class?: number;
+  initiative_bonus?: number;
+  speed?: string;
+  proficiency_bonus?: number;
+  max_hp?: number;
+  current_hp?: number;
+  temp_hp?: number;
+  hit_dice_total?: number;
+  hit_dice_used?: number;
+  hit_die_type?: string;
+  death_saves?: DeathSaves;
+  passive_perception?: number;
+  passive_investigation?: number;
+  passive_insight?: number;
+  conditions?: string[];
+
+  // 6. Ataques e Armas
+  attacks?: CharacterAttack[];
+
+  // 7. Magias (Spellcasting)
+  spellcasting?: Spellcasting;
+
+  // 8. Equipamento e Moedas
+  currency?: Currency;
+  inventory?: InventoryItem[];
+
+  // 9. Características, Talentos e Proficiências
+  racial_traits?: FeatureEntry[];
+  class_features?: FeatureEntry[];
+  feats?: FeatureEntry[];
+  armor_proficiencies?: string[];
+  weapon_proficiencies?: string[];
+  tool_proficiencies?: string[];
+  languages?: string[];
+
+  // 10. Roleplay e Aparência
+  personality_traits?: string;
+  ideals?: string;
+  bonds?: string;
+  flaws?: string;
+  appearance?: CharacterAppearance;
+  backstory?: string;
+  allies_and_organizations?: string;
+  notes?: string;
+}
+
+export interface CharacterSummaryResponse {
+  id: number;
+  user_id: number;
+  name: string;
+  class: string;
+  subclass: string;
+  race: string;
+  level: number;
+  avatar_url: string;
+  is_public: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CharacterResponse extends CharacterSummaryResponse {
+  sheet_data: CharacterSheetData | null;
+}
 
 export interface MinimalResource {
   id: number;
