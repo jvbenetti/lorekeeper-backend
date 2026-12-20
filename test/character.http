@@ -36,20 +36,27 @@ Authorization: Bearer {{playerToken}}
   "avatar_url": "https://cdn.example.com/lyra.png",
   "is_public": false,
   "sheet_data": {
+    "player_name": "João",
     "subrace": "High Elf",
     "background": "Sage",
     "alignment": "Chaotic Good",
+    "size": "Medium",
+    "creature_type": "Humanoid",
+    "faith": "Mystra",
+    "lifestyle": "Comfortable",
     "xp": 6500,
     "inspiration": true,
+    "multiclass": [],
     "attributes": { "STR": 8, "DEX": 14, "CON": 14, "INT": 18, "WIS": 12, "CHA": 10 },
     "saving_throws": {
       "STR": { "proficient": false },
       "DEX": { "proficient": false },
       "CON": { "proficient": false },
       "INT": { "proficient": true },
-      "WIS": { "proficient": true },
+      "WIS": { "proficient": true, "advantage_note": "Advantage vs. Charmed (Fey Ancestry)" },
       "CHA": { "proficient": false }
     },
+    "saving_throw_notes": "Imune a sono mágico; vantagem contra encantamento.",
     "skills": {
       "acrobatics": { "proficient": false, "expertise": false },
       "animal_handling": { "proficient": false, "expertise": false },
@@ -71,8 +78,10 @@ Authorization: Bearer {{playerToken}}
       "survival": { "proficient": false, "expertise": false }
     },
     "armor_class": 15,
+    "armor_class_formula": "13 (Mage Armor) + 2 (DEX)",
     "initiative_bonus": 2,
     "speed": "30 ft.",
+    "speeds": { "walk": "30 ft.", "fly": "", "swim": "", "climb": "", "burrow": "", "hover": false },
     "proficiency_bonus": 3,
     "max_hp": 32,
     "current_hp": 32,
@@ -80,25 +89,52 @@ Authorization: Bearer {{playerToken}}
     "hit_dice_total": 5,
     "hit_dice_used": 0,
     "hit_die_type": "d6",
+    "hit_dice_pools": [
+      { "die_type": "d6", "total": 5, "used": 0 }
+    ],
     "death_saves": { "successes": 0, "failures": 0 },
+    "exhaustion": 0,
     "passive_perception": 14,
     "passive_investigation": 17,
     "passive_insight": 11,
+    "senses": ["Darkvision 60 ft."],
+    "damage_resistances": [],
+    "damage_immunities": [],
+    "damage_vulnerabilities": [],
+    "condition_immunities": ["Magical Sleep"],
     "conditions": [],
+    "concentrating_on": "",
+    "combat_resources": [
+      { "name": "Arcane Recovery", "current": 1, "max": 1, "reset_on": "LONG_REST", "notes": "Recupera até 3 níveis de slots em descanso curto." }
+    ],
     "attacks": [
       {
         "name": "Fire Bolt",
+        "action_type": "ACTION",
+        "ability": "INT",
+        "proficient": true,
         "attack_bonus": "+7",
+        "range": "120 ft.",
         "damage": "2d10",
         "damage_type": "Fire",
-        "properties": "120 ft.",
+        "properties": "V, S",
         "notes": "Cantrip"
       }
     ],
+    "special_actions": [
+      {
+        "name": "Sculpt Spells",
+        "action_type": "SPECIAL",
+        "description": "Protege aliados dentro da área de magias de Evocação.",
+        "reset_on": "PASSIVE"
+      }
+    ],
     "spellcasting": {
+      "spellcasting_class": "Wizard",
       "spellcasting_ability": "INT",
       "spell_save_dc": 15,
       "spell_attack_bonus": 7,
+      "max_prepared_spells": 9,
       "spell_slots": {
         "1": { "total": 4, "used": 0 },
         "2": { "total": 3, "used": 0 },
@@ -113,33 +149,54 @@ Authorization: Bearer {{playerToken}}
           "casting_time": "1 action",
           "range": "150 feet",
           "components": "V, S, M",
+          "material_components": "A tiny ball of bat guano and sulfur",
           "duration": "Instantaneous",
+          "ritual": false,
+          "concentration": false,
           "prepared": true,
-          "description": "A bright streak flashes from your pointing finger..."
+          "always_prepared": false,
+          "source": "Wizard",
+          "description": "A bright streak flashes from your pointing finger...",
+          "higher_levels": "+1d6 de dano de fogo por círculo acima do 3º."
         }
       ]
     },
     "currency": { "cp": 10, "sp": 25, "ep": 0, "gp": 140, "pp": 2 },
+    "carrying_capacity_lb": 120,
+    "attunement_slots_max": 3,
+    "treasure": "1x Safira Estelar (100 gp)",
     "inventory": [
       {
         "name": "Spellbook",
+        "category": "GEAR",
+        "rarity": "Common",
         "quantity": 1,
         "weight": "3 lb.",
+        "value": "50 gp",
+        "container": "Backpack",
         "equipped": true,
+        "requires_attunement": false,
         "attuned": false,
         "description": "Leather-bound tome with silver runes."
       }
     ],
+    "background_feature": {
+      "name": "Researcher",
+      "source": "Sage",
+      "description": "Se não souber uma informação, geralmente sabe onde encontrá-la.",
+      "reset_on": "PASSIVE"
+    },
     "racial_traits": [
-      { "name": "Darkvision", "source": "Elf", "description": "60 ft." }
+      { "name": "Darkvision", "source": "Elf", "level_gained": 1, "description": "60 ft.", "reset_on": "PASSIVE" }
     ],
     "class_features": [
-      { "name": "Arcane Recovery", "source": "Wizard 1", "uses_max": 1, "uses_current": 1 }
+      { "name": "Arcane Recovery", "source": "Wizard", "level_gained": 1, "uses_max": 1, "uses_current": 1, "reset_on": "LONG_REST" }
     ],
     "feats": [],
     "armor_proficiencies": [],
     "weapon_proficiencies": ["Daggers", "Darts", "Slings", "Quarterstaffs", "Light Crossbows"],
     "tool_proficiencies": [],
+    "other_proficiencies": [],
     "languages": ["Common", "Elvish", "Draconic"],
     "personality_traits": "Always taking notes on arcane phenomena.",
     "ideals": "Knowledge is the path to power and self-improvement.",
@@ -147,14 +204,39 @@ Authorization: Bearer {{playerToken}}
     "flaws": "Easily distracted by promises of ancient lore.",
     "appearance": {
       "age": "124",
+      "gender": "Female",
+      "pronouns": "she/her",
       "height": "5'7\"",
       "weight": "120 lb.",
       "eyes": "Violet",
       "skin": "Pale",
-      "hair": "Silver"
+      "hair": "Silver",
+      "distinguishing_marks": "Runas prateadas sutis ao longo do antebraço direito."
     },
     "backstory": "Ex-apprentice of the Obsidian Spire.",
+    "organization_name": "The Arcane Brotherhood",
+    "organization_symbol_url": "https://cdn.example.com/arcane-brotherhood.png",
     "allies_and_organizations": "The Arcane Brotherhood",
+    "companions": [
+      {
+        "name": "Sombra",
+        "type": "Familiar",
+        "creature_type": "Fey (Coruja)",
+        "armor_class": 11,
+        "max_hp": 1,
+        "current_hp": 1,
+        "speed": "5 ft., fly 60 ft.",
+        "notes": "Flyby; percepção aguçada."
+      }
+    ],
+    "quests": ["Encontrar o grimório perdido na biblioteca submersa."],
+    "session_notes": [
+      {
+        "title": "Sessão 1 - Chegada a Lamúria",
+        "date": "2026-12-20",
+        "content": "Ouvimos rumores sobre as catacumbas sob a cidade."
+      }
+    ],
     "notes": "Search for the lost grimoire in the sunken library."
   }
 }
