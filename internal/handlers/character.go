@@ -37,6 +37,48 @@ type CharacterHandler struct {
 	Repo CharacterStore
 }
 
+func validateSheetData(sheet *models.CharacterSheetData) error {
+	if sheet.Exhaustion < 0 || sheet.Exhaustion > 6 {
+		return errors.New("O campo 'exhaustion' deve estar entre 0 e 6")
+	}
+	if sheet.DeathSaves.Successes < 0 || sheet.DeathSaves.Successes > 3 ||
+		sheet.DeathSaves.Failures < 0 || sheet.DeathSaves.Failures > 3 {
+		return errors.New("Os campos de 'death_saves' devem estar entre 0 e 3")
+	}
+	if sheet.AttunementSlotsMax < 0 {
+		return errors.New("O campo 'attunement_slots_max' não pode ser negativo")
+	}
+	if sheet.CarryingCapacityLb < 0 {
+		return errors.New("O campo 'carrying_capacity_lb' não pode ser negativo")
+	}
+	if sheet.OrganizationSymbolURL != "" {
+		validURL, err := request.ValidateImageURL(sheet.OrganizationSymbolURL)
+		if err != nil {
+			return errors.New(strings.ReplaceAll(err.Error(), "'image_url'", "'organization_symbol_url'"))
+		}
+		sheet.OrganizationSymbolURL = validURL
+	}
+	for _, mc := range sheet.Multiclass {
+		if err := validateLevel(mc.Level); err != nil {
+			return errors.New("Cada classe em 'multiclass' deve ter 'level' entre 1 e 20")
+		}
+	}
+	if sheet.Spellcasting != nil {
+		if sheet.Spellcasting.PactMagic != nil {
+			pm := sheet.Spellcasting.PactMagic
+			if pm.SlotLevel < 0 || pm.SlotLevel > 9 || pm.Total < 0 || pm.Used < 0 {
+				return errors.New("Os campos de 'pact_magic' possuem valores inválidos")
+			}
+		}
+		for _, sp := range sheet.Spellcasting.Spells {
+			if sp.Level < 0 || sp.Level > 9 {
+				return errors.New("O campo 'level' de cada magia deve estar entre 0 e 9")
+			}
+		}
+	}
+	return nil
+}
+
 func parseAndSanitizeSheetData(raw json.RawMessage) (datatypes.JSON, error) {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
@@ -47,14 +89,27 @@ func parseAndSanitizeSheetData(raw json.RawMessage) (datatypes.JSON, error) {
 	decoder := json.NewDecoder(bytes.NewReader(trimmed))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&sheet); err != nil {
+		return nil, errors.New("O formato da ficha (sheet_data) está incorreto")
+	}
+
+	if err := validateSheetData(&sheet); err != nil {
 		return nil, err
 	}
 
 	cleanBytes, err := json.Marshal(sheet)
 	if err != nil {
-		return nil, err
+		return nil, errors.New("O formato da ficha (sheet_data) está incorreto")
 	}
 	return datatypes.JSON(cleanBytes), nil
+}
+
+func marshalDefaultSheetData(level int) (datatypes.JSON, error) {
+	defaultSheet := models.DefaultCharacterSheetData(level)
+	b, err := json.Marshal(defaultSheet)
+	if err != nil {
+		return nil, err
+	}
+	return datatypes.JSON(b), nil
 }
 
 func validateShortField(fieldName, value string) (string, error) {
@@ -152,7 +207,14 @@ func (h *CharacterHandler) Create(c echo.Context) error {
 
 	cleanSheet, err := parseAndSanitizeSheetData(req.SheetData)
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "O formato da ficha (sheet_data) está incorreto"})
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
+	}
+	if len(cleanSheet) == 0 {
+		cleanSheet, err = marshalDefaultSheetData(level)
+		if err != nil {
+			c.Logger().Errorf("Erro ao inicializar ficha padrão: %v", err)
+			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Erro ao inicializar ficha do personagem"})
+		}
 	}
 
 	character := models.Character{
@@ -321,7 +383,7 @@ func (h *CharacterHandler) Update(c echo.Context) error {
 	if len(req.SheetData) > 0 {
 		cleanSheet, err := parseAndSanitizeSheetData(req.SheetData)
 		if err != nil {
-			return c.JSON(http.StatusBadRequest, map[string]string{"error": "O formato da ficha (sheet_data) está incorreto"})
+			return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
 		}
 		character.SheetData = cleanSheet
 	}
