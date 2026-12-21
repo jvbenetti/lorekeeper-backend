@@ -214,6 +214,139 @@ func TestCharacterCreateIgnoresBodyUserIDAndValidatesSheet(t *testing.T) {
 	}
 }
 
+func TestCharacterDefaultSheetAndExpandedDnD5eFields(t *testing.T) {
+	setupAuthEnv(t)
+	store := newMemoryCharacterStore()
+	e := newTestCharacterServer(store)
+	token := mustTokenForUser(t, 42, "hero@example.com", models.RolePlayer)
+
+	// 1. Creating without sheet_data initializes a valid D&D 5e starting sheet
+	minimalRec := doRequest(t, e, http.MethodPost, "/api/v1/characters", map[string]any{
+		"name":  "Bram Ironfoot",
+		"class": "Fighter",
+		"race":  "Dwarf",
+		"level": 5,
+	}, token)
+	if minimalRec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 Created, got %d: %s", minimalRec.Code, minimalRec.Body.String())
+	}
+
+	var minimalResp response.CharacterResponse
+	if err := json.Unmarshal(minimalRec.Body.Bytes(), &minimalResp); err != nil {
+		t.Fatalf("decode minimal character: %v", err)
+	}
+	var defaultSheet models.CharacterSheetData
+	if err := json.Unmarshal(minimalResp.SheetData, &defaultSheet); err != nil {
+		t.Fatalf("expected initialized default sheet_data, got err: %v", err)
+	}
+	if defaultSheet.Attributes.STR != 10 || defaultSheet.ProficiencyBonus != 3 || defaultSheet.AttunementSlotsMax != 3 || defaultSheet.Size != "Medium" {
+		t.Fatalf("unexpected default sheet values: %+v", defaultSheet)
+	}
+
+	// 2. Full expanded D&D 5e fields (multiclass, combat resources, pact magic, companions, session notes)
+	richRec := doRequest(t, e, http.MethodPost, "/api/v1/characters", map[string]any{
+		"name":  "Seraphina Dusk",
+		"class": "Warlock",
+		"level": 7,
+		"sheet_data": map[string]any{
+			"player_name":   "João",
+			"size":          "Medium",
+			"creature_type": "Humanoid",
+			"faith":         "The Raven Queen",
+			"lifestyle":     "Modest",
+			"multiclass": []map[string]any{
+				{"class": "Paladin", "subclass": "Oath of Vengeance", "level": 2, "hit_die_type": "d10"},
+			},
+			"attributes":         map[string]int{"STR": 14, "DEX": 12, "CON": 14, "INT": 10, "WIS": 12, "CHA": 18},
+			"saving_throw_notes": "Advantage on saving throws against being charmed",
+			"saving_throws": map[string]any{
+				"CHA": map[string]any{"proficient": true, "misc_bonus": 1, "advantage_note": "Fey Ancestry"},
+			},
+			"skills": map[string]any{
+				"persuasion": map[string]any{"proficient": true, "expertise": false, "misc_bonus": 2},
+				"history":    map[string]any{"proficient": false, "half_proficient": true, "expertise": false},
+			},
+			"armor_class":         17,
+			"armor_class_formula": "Breastplate (14) + DEX (1) + Shield (2)",
+			"speeds":              map[string]any{"walk": "30 ft.", "fly": "30 ft.", "hover": false},
+			"exhaustion":          1,
+			"senses":              []string{"Darkvision 120 ft."},
+			"damage_resistances":  []string{"Necrotic", "Radiant"},
+			"condition_immunities": []string{"Sleep"},
+			"concentrating_on":    "Hex",
+			"hit_dice_pools": []map[string]any{
+				{"die_type": "d8", "total": 5, "used": 1},
+				{"die_type": "d10", "total": 2, "used": 0},
+			},
+			"combat_resources": []map[string]any{
+				{"name": "Lay on Hands", "current": 10, "max": 10, "reset_on": "LONG_REST"},
+			},
+			"attacks": []map[string]any{
+				{"name": "Pact Longsword", "action_type": "ACTION", "ability": "CHA", "proficient": true, "attack_bonus": "+7", "range": "5 ft.", "damage": "1d8 + 4", "damage_type": "Slashing"},
+			},
+			"special_actions": []map[string]any{
+				{"name": "Hexblade's Curse", "action_type": "BONUS_ACTION", "uses_max": 1, "uses_current": 1, "reset_on": "SHORT_REST"},
+			},
+			"spellcasting": map[string]any{
+				"spellcasting_class":   "Warlock",
+				"spellcasting_ability": "CHA",
+				"spell_save_dc":        15,
+				"spell_attack_bonus":   7,
+				"max_prepared_spells":  6,
+				"pact_magic":           map[string]int{"slot_level": 3, "total": 2, "used": 1},
+				"spells": []map[string]any{
+					{"name": "Hex", "level": 1, "concentration": true, "ritual": false, "prepared": true, "always_prepared": true, "source": "Warlock", "material_components": "Petrified eye of a newt", "higher_levels": "Duration increases to 8 hours at 3rd level."},
+				},
+			},
+			"carrying_capacity_lb": 210,
+			"attunement_slots_max": 3,
+			"treasure":             "2x Ruby (500 gp each)",
+			"inventory": []map[string]any{
+				{"name": "Rod of the Pact Keeper +1", "category": "WONDROUS", "rarity": "Uncommon", "quantity": 1, "weight": "2 lb.", "value": "1200 gp", "container": "Belt", "equipped": true, "requires_attunement": true, "attuned": true, "charges_max": 1, "charges_current": 1},
+			},
+			"background_feature": map[string]any{
+				"name": "Shelter of the Faithful", "source": "Acolyte", "reset_on": "PASSIVE",
+			},
+			"other_proficiencies":     []string{"Land Vehicles"},
+			"organization_name":       "Order of the Shrouded Moon",
+			"organization_symbol_url": "https://cdn.example.com/order-crest.png",
+			"appearance": map[string]string{
+				"gender": "Female", "pronouns": "she/her", "distinguishing_marks": "Silver crescent scar on left wrist",
+			},
+			"companions": []map[string]any{
+				{"name": "Nyx", "type": "Familiar", "creature_type": "Fey (Owl)", "armor_class": 11, "max_hp": 1, "current_hp": 1, "speed": "5 ft., fly 60 ft."},
+			},
+			"quests": []string{"Recover the Shattered Crown from Lamúria"},
+			"session_notes": []map[string]string{
+				{"title": "Session 12 - The Catacombs", "date": "2026-12-20", "content": "Discovered the hidden altar beneath Lamúria."},
+			},
+		},
+	}, token)
+	if richRec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 Created for expanded sheet, got %d: %s", richRec.Code, richRec.Body.String())
+	}
+
+	// 3. Semantic validation errors on expanded fields
+	invalidCases := []struct {
+		name string
+		body map[string]any
+	}{
+		{"exhaustion out of range", map[string]any{"name": "Bad", "sheet_data": map[string]any{"exhaustion": 7}}},
+		{"death saves out of range", map[string]any{"name": "Bad", "sheet_data": map[string]any{"death_saves": map[string]int{"successes": 4, "failures": 0}}}},
+		{"invalid spell level", map[string]any{"name": "Bad", "sheet_data": map[string]any{"spellcasting": map[string]any{"spells": []map[string]any{{"name": "Mega", "level": 10}}}}}},
+		{"invalid organization_symbol_url", map[string]any{"name": "Bad", "sheet_data": map[string]any{"organization_symbol_url": "ftp://invalid"}}},
+		{"invalid multiclass level", map[string]any{"name": "Bad", "sheet_data": map[string]any{"multiclass": []map[string]any{{"class": "Rogue", "level": 0}}}}},
+	}
+	for _, tc := range invalidCases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := doRequest(t, e, http.MethodPost, "/api/v1/characters", tc.body, token)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("expected 400 Bad Request for %s, got %d: %s", tc.name, rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
 func TestCharacterAntiIDORAndAdminAccess(t *testing.T) {
 	setupAuthEnv(t)
 	store := newMemoryCharacterStore()
